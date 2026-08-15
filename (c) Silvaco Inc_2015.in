@@ -1,0 +1,259 @@
+# (c) Silvaco Inc., 2015
+
+# Original values set by quantumex13.in
+# lsource = ldrain = 0.01, lchannel = 0.03
+# tchannel = 0.002, tox = 0.001
+# source_doping = drain_doping = 1e20, channel_doping =1e18
+# gate workfunction = 4.8
+
+#######################
+### Gate workfunction definitions
+###############################################################################
+set gate_workf_Si      = 4.8
+set gate_workf_GaAs    = 4.56
+set gate_workf_InGaAs  = 4.46
+set gate_workf_AlGaAs  = 4.76
+set gate_workf_InAs    = 4.66
+set gate_workf_InN     = 4.6
+set gate_workf_GaN     = 4.53
+set gate_workf_InGaN   = 4.5
+
+
+set emob_GaAs = 8500
+set hmob_GaAs = 400
+set evsat_GaAs = 1e7
+
+
+###############################################################################
+### Oxide parameters
+###############################################################################
+#change here 1e12
+set Qss=2e12 
+set epsilon_SiO2 = 3.9
+set epsilon_Al2O3 = 9.0
+set epsilon_HfO2 = 22.0
+set epsilon_TiO2 = 25.0
+set epsilon_Si3N4 = 7.8
+
+
+set tox_SiO2 = 0.001
+set tox_Al2O3 = 0.0006
+
+
+ 
+
+
+############################################################################
+###   Change the data as your specs
+############################################################################
+## Channel materials: InGaAs,
+## Dielectrc materials: Al2O3,
+
+set dielectric=Al2O3
+set nwchannel=InGaAs
+set contact_mat=GaAs
+
+set lsource = 0.005
+#change to 0.010 or 0.007 or 0.005
+set lchannel = 0.014  
+
+set ldrain = $lsource
+set to_source = $lsource 
+set to_drain = $lsource + $lchannel
+set lmos = $to_drain + $ldrain
+
+set tchannel = 0.003
+#set tox = 0.001
+set tox_SiO2 = 0.0006
+set eps_ratio = $epsilon_$dielectric/$epsilon_SiO2
+set tox = $tox_SiO2 * $eps_ratio
+
+set a= $tox
+#quit
+
+set to_oxide = $tchannel
+set tmos = $tchannel+$tox
+
+# default value 1e20
+set contact_doping = 1e20  	
+
+#change to 1e18 or 2e18
+set channel_doping = 1e17
+
+set Vg_final = 1.0
+set Vd1 = 0.03
+set Vd2 = 1.0		
+
+ #see requirement accordingly 
+
+# set for whether the code produces correct data, this should be 0.01
+set Vg_step = 0.01
+
+#######################################################################
+#### Simulation starts here. Do not change anything herein.
+####################################################################### 
+go atlas
+mesh cylindrical
+
+x.m l=0.000    	s=0.0002
+x.m l=$to_oxide-0.2*$tchannel	s=0.00001
+x.m l=$to_oxide    	s=0.0002
+x.m l=$tmos    	s=0.0002
+
+y.m l=0.00     	s=0.0005
+y.m l=$to_source-0.2*$lsource  s=0.00001
+y.m l=$to_source+0.2*$lchannel s=0.0005
+y.m l=$to_drain-0.2*$lchannel  s=0.00001
+y.m l=$to_drain+0.2*$ldrain  s=0.0005
+y.m l=$lmos     	s=0.0005
+
+############################################################################
+### Structure and doping 
+############################################################################
+
+region      num=1   name=channel material= $nwchannel
+region      num=2   name=oxide x.min=$tchannel  x.max=$tmos   y.min=0.00   y.max=$lmos material = $dielectric
+region      num=3 name=source   x.min=0.0 x.max=$to_oxide  y.min=0.00   y.max=$to_source material = $contact_mat
+region      num=4 name=drain   x.min=0.0 x.max=$to_oxide  y.min=$to_drain   y.max=$lmos material = $contact_mat
+
+
+electrode   num=1 name= gate   x.min=$tmos  y.min=$lsource y.max=$to_drain
+electrode   num=2 name= source x.min=0 x.max=$to_oxide  y.max=0.00 
+electrode   num=3 name= drain  x.min=0 x.max=$to_oxide y.min=$lmos 
+
+
+contact name=source  reflect
+contact name=drain   reflect
+contact name=gate    workfun = $gate_workf_$"nwchannel"
+
+doping region=3 y.min=0.00 y.max=$lsource  n.type uniform conc=$contact_doping 
+doping region=4 y.min=$to_drain y.max=$lmos  n.type uniform conc=$contact_doping 
+doping region=1 x.min=0.00 x.max= $to_oxide y.min=$lsource y.max=$to_drain  p.type uniform conc=$channel_doping 
+
+# Edit the following values based on your channel naterial
+material material = InGaAs eg300= 0.75 permi = 13.9 affinity = 4.51 nc300 = 2.1e17 nv300=7.7e18 mun=14000 mup = 550
+
+material material=GaAs eg300=1.42 permi=12.9 affinity=4.07 nc300=4.7e17 nv300=7e18 \
+    mun=$emob_GaAs mup=$hmob_GaAs vsatn=$evsat_GaAs
+
+
+# Ekpunobi, A.J. and Animalu, A.O.E., 2002. Band offsets and properties of AlGaAs/GaAs and AlGaN/GaN material systems. Superlattices and microstructures, 31(5), pp.247-252.
+
+material region=2 permi=9.0
+
+############################################################################
+### Models, Mthods, Outputs
+############################################################################
+
+#models  schrodinger p.schro dd_ms sp.geom=1dx Ox.Schro  num.direct=1 analyt fldmob srh evsatmod=2 bbt.kane
+models schro p.schrodinger negf_ms sp.geom=1dx npred.negf=10 Ox.Schro Ox.Margin=0.0006  num.direct=1 num.band=1 srh fldmob \
+fermi evsatmod=2 analyt bbt.kane
+
+mobility region=2 betan=2 vsatn=3.74e7
+ 
+
+interface qf=1e12
+
+method carriers=0  gumits=60  
+
+output band.par con.band val.band eigens=15 impact u.srh u.bbt
+
+############################################################################
+### Solution for Vd = 0.1 V
+############################################################################
+# v1 denotes gate
+# v2 denotes source
+# v3 denotes drain
+
+# Solve for Vd = 0 V, while Vg = 0V
+solve init
+# Save structure files for Vd = 0 V, Vg = 0 V
+save outf=$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_vd0_vg0.str negf.log
+
+tonyplot $"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_vd0_vg0.str
+#quit
+
+# Solve for Vd = 0.1 V, while Vg = 0 V
+solve   v3=$Vd1 
+# Save structure files for Vd = 0.1 V, Vg = 0 V
+save outf=$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_vd$"Vd1"_vg0.str negf.log
+
+
+# Ramp Vg from 0 V to 1.0 V with a step of 0.1 V/ 0.01 V
+log outf=$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_IVg_vd$"Vd1".log
+solve   v1=0.0 vstep=$Vg_step vfinal=$Vg_final name=gate 
+# Save structure files for Vd = 0.1 V, Vg = 1.0 V
+save outf=$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_vd$"Vd1"_vg$"Vg_final".str negf.log
+log off
+
+
+############################################################################
+### Solution for Vd = 1.0 V
+############################################################################
+# Solve for Vd = 0 V, while Vg = 0 V
+solve init
+# Solve for Vd = 1.0 V, while Vg = 0 V
+solve   v3=$Vd2
+# Save structure files for Vd = 1.0 V, Vg = 0 V 
+save outf=$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_vd$"Vd2"_vg0.str negf.log
+
+
+# Ramp Vg from 0 V to 1.0 V with a step of 0.1 V/ 0.01 V
+log outf=$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_IVg_vd$'Vd2'.log
+solve   v1=0.0 vstep=$Vg_step vfinal=$Vg_final name=gate 
+# Plot structure files for Vd = 1.0 V, Vg = 1.0 V
+save outf=$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_vd$"Vd2"_vg$"Vg_final".str negf.log
+log off
+
+
+################################################################################
+##### Plot various files
+################################################################################
+
+# Plot structure files for Vd = 0.0 V, Vg = 0.0 V
+tonyplot $"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_vd0_vg0.str
+# Plot structure files for Vd = 0.1 V, Vg = 0.0 V
+tonyplot $"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_vd$"Vd1"_vg0.str
+# Plot structure files for Vd = 1.0 V, Vg = 0.0 V
+tonyplot $"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_vd$"Vd2"_vg0.str
+
+# Plot Transfer Characteristics Curve (IVg) for Vd = 0.1 V, Vd = 1.0 V
+tonyplot -overlay $"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_IVg_vd$"Vd1".log $"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_IVg_vd$"Vd2".log
+
+
+###############################################################################
+#### Data Extraction
+###############################################################################
+extract init inf="$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_IVg_vd$"Vd1".log"
+
+# extract sub-threshold slope   
+extract name="ss1" 1.0/slope(maxslope(curve(abs(v."gate"),log10(abs(i."drain"))))) \
+datafile="$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_data.dat"
+# extract threshold voltage  
+extract name="vt1" x.val from curve(abs(v."gate"),abs(i."drain")) where y.val=0.1e-6 \
+datafile="$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_data.dat"
+# extract off and on currents  
+extract name="Ioff1" y.val from curve(abs(v."gate"),abs(i."drain")) where x.val=0.0 \
+datafile="$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_data.dat"
+extract name="Ion1"  y.val from curve(abs(v."gate"),abs(i."drain")) where x.val=1.0 \
+datafile="$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_data.dat"
+
+
+extract init inf="$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_IVg_vd$"Vd2".log"
+# extract sub-threshold slope   
+extract name="ss2" 1.0/slope(maxslope(curve(abs(v."gate"),log10(abs(i."drain"))))) \
+datafile="$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_data.dat"
+# extract threshold voltage  
+extract name="vt2" x.val from curve(abs(v."gate"),abs(i."drain")) where y.val=0.1e-6 \
+datafile="$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_data.dat"
+# extract off and on currents  
+extract name="Ioff2" y.val from curve(abs(v."gate"),abs(i."drain")) where x.val=0.0 \
+datafile="$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_data.dat"
+extract name="Ion2"  y.val from curve(abs(v."gate"),abs(i."drain")) where x.val=1.0 \
+datafile="$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_data.dat"
+
+extract name="DIBL" ($"vt1"-$"vt2")*1000/($"Vd2"-$"Vd1")\
+datafile="$"nwchannel"_$"dielectric"_$"contact_mat"_GAAFET_data.dat"
+
+quit
+
