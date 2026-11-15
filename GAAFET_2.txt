@@ -1,0 +1,142 @@
+# (c) Silvaco Inc., Modified for Stable InAs Channel and HfSiO4 Dielectric
+# GAAFET IV simulation based on reference specifications
+
+###############################################################################
+### Gate workfunction definitions
+###############################################################################
+set gate_workf_Si      = 4.8
+set gate_workf_GaAs    = 4.56
+set gate_workf_InGaAs  = 4.46
+set gate_workf_AlGaAs  = 4.76
+set gate_workf_InAs    = 4.66
+set gate_workf_InN     = 4.6
+set gate_workf_GaN     = 4.53
+set gate_workf_InGaN   = 4.5
+
+###############################################################################
+### Oxide parameters
+###############################################################################
+set tox_SiO2 = 0.001
+set tox_HfSiO4 = 0.0008
+
+set Qss = 2e12
+set epsilon_SiO2 = 3.9
+set epsilon_Al2O3 = 9.0
+set epsilon_HfSiO4 = 11.5
+set epsilon_HfO2 = 22.0
+set epsilon_TiO2 = 25.0
+set epsilon_Si3N4 = 7.8
+
+###############################################################################
+### Device specification
+###############################################################################
+set dielectric  = HfSiO4
+set nwchannel   = InAs
+
+set lsource  = 0.005
+set lchannel = 0.014
+set ldrain   = $lsource
+set to_drain = $lsource + $lchannel
+set lmos     = $to_drain + $ldrain
+set tchannel = 0.003
+set tox      = $tox_HfSiO4
+set tmos     = $tchannel + $tox
+
+###############################################################################
+### Material parameters (InAs)
+###############################################################################
+set emob_InAs  = 20000
+set hmob_InAs  = 100
+set evsat_InAs = 1e7
+
+###############################################################################
+### Doping and Bias settings
+###############################################################################
+set contact_doping = 1e20
+set channel_doping = 1e17
+set Vg_final = 1.0
+set Vg_step  = 0.02
+set Vd1 = 0.03
+set Vd2 = 1.0
+
+###############################################################################
+### Begin ATLAS simulation
+###############################################################################
+go atlas
+mesh cylindrical
+x.m l=0.000 s=0.0003
+x.m l=$tchannel s=0.0001
+x.m l=$tmos s=0.0001
+y.m l=0.00 s=0.00001
+y.m l=$lmos s=0.00001
+
+###############################################################################
+### Structure and doping
+###############################################################################
+region num=1 material=$nwchannel
+region num=2 x.min=$tchannel x.max=$tmos y.min=0.00 y.max=$lmos material=$dielectric
+
+electrode num=1 name=gate x.min=$tmos y.min=$lsource y.max=$to_drain
+electrode num=2 name=source x.max=$tmos y.max=0.00
+electrode num=3 name=drain  x.max=$tmos y.min=$lmos
+
+contact name=source reflect
+contact name=drain  reflect
+contact name=gate workfun=$gate_workf_${nwchannel}
+
+doping region=1 y.min=0.00 y.max=$lsource n.type uniform conc=$contact_doping
+doping region=1 y.min=$to_drain y.max=$lmos n.type uniform conc=$contact_doping
+doping region=1 y.min=$lsource y.max=$to_drain p.type uniform conc=$channel_doping
+
+save outf=structure_pri.str
+tonyplot structure_pri.str
+
+###############################################################################
+### Material properties (InAs Channel & Dielectric)
+###############################################################################
+material material=InAs eg300=0.36 permi=15.1 affinity=4.9 nc300=8.7e16 nv300=6.6e18 \
+    mun=$emob_InAs mup=$hmob_InAs vsatn=$evsat_InAs vsatp=1e7 \
+    taun0=1e-7 taup0=1e-7
+
+material region=2 permittivity=$epsilon_HfSiO4 eg300=6.0 affinity=2.8 \
+    nc300=1e21 nv300=1e21
+
+###############################################################################
+### Models and Methods (Optimized for convergence)
+###############################################################################
+models schro p.schrodinger srh fldmob fermi
+
+interface qf=$Qss
+method newton carriers=1 trap gumits=60
+output con.band val.band e.field u.srh
+
+###############################################################################
+### IV Simulation for Vd = 0.03 V
+###############################################################################
+solve init
+solve v3=$Vd1
+
+log outf=${nwchannel}_${dielectric}_GAAFET_IVg_vd${Vd1}.log
+solve v1=0.0 vstep=$Vg_step vfinal=$Vg_final name=gate
+save outf=${nwchannel}_${dielectric}_GAAFET_vd${Vd1}_vg${Vg_final}.str
+log off
+
+###############################################################################
+### IV Simulation for Vd = 1.0 V
+###############################################################################
+solve init
+solve v3=$Vd2
+
+log outf=${nwchannel}_${dielectric}_GAAFET_IVg_vd${Vd2}.log
+solve v1=0.0 vstep=$Vg_step vfinal=$Vg_final name=gate
+save outf=${nwchannel}_${dielectric}_GAAFET_vd${Vd2}_vg${Vg_final}.str
+log off
+
+###############################################################################
+### Plot Results
+###############################################################################
+tonyplot -overlay \
+    ${nwchannel}_${dielectric}_GAAFET_IVg_vd${Vd1}.log \
+    ${nwchannel}_${dielectric}_GAAFET_IVg_vd${Vd2}.log
+
+exit
